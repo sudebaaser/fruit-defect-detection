@@ -108,3 +108,17 @@ def test_defect_mask_is_inside_fruit_mask():
     result = run_analysis(build_test_fruit(spot_radius=30))
     outside = cv2.bitwise_and(result.defect_mask, cv2.bitwise_not(result.fruit_mask))
     assert cv2.countNonZero(outside) == 0
+
+
+def test_green_leaf_excluded_on_red_fruit():
+    image = build_test_fruit("apple", spot_radius=0)
+    cv2.ellipse(image, (365, 130), (55, 25), -20, 0, 360, (40, 175, 55), thickness=-1)
+    result = run_analysis(image, "apple")
+    assert result.defect_count == 0
+    assert result.defect_percentage < 0.5
+
+
+def test_oversized_file_rejected():
+    oversized = b"\x00" * (10 * 1024 * 1024 + 1)
+    with pytest.raises(ValueError):
+        decode_uploaded_image(oversized)

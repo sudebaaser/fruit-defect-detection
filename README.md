@@ -12,12 +12,12 @@ Yapay zekâ, derin öğrenme, model eğitimi, veritabanı ve canlı kamera kulla
 | :--- | :--- | :--- |
 | **OpenCV (`opencv-python`)** | `import cv2` | Görüntü çözme/kodlama, Gaussian Blur, Lab ve HSV renk uzayı dönüşümü, Otsu ve renk eşikleme, maskeleme, morfolojik işlemler, kontur tespiti ve çizim |
 | **NumPy** | `import numpy as np` | Piksel matrisleri (`ndarray`), dairesel baskın ton ve medyan hesabı, morfolojik çekirdek matrisleri |
-| **Streamlit** | `import streamlit as st` | FruitScan Türkçe web arayüzü (`app.py`): meyve seçimi, sürükle-bırak yükleme, gelişmiş ayarlar ve dairesel grafikli analiz paneli |
+| **Streamlit** | `import streamlit as st` | İki sayfalık **FruitScan** Türkçe web arayüzü (*Ana Sayfa* ve *Analiz*): tıklanabilir meyve kartları, sürükle-bırak yükleme, gelişmiş ayarlar, dairesel grafik ve PNG indirme |
 | **Matplotlib** | `import matplotlib.pyplot as plt` | Anaconda Jupyter Notebook içinde yan yana görselleştirme ve kusur oranı grafiği (`plt.subplots`, `plt.imshow`, `plt.pie`) |
 | **Tkinter** | `from tkinter import Tk, filedialog` | Jupyter Notebook sürümünde bilgisayardan fotoğraf seçme penceresi |
-| **pytest** | `import pytest` | Piksel hesaplamalarını ve sınır durumlarını doğrulayan birim testleri |
+| **pytest** | `import pytest` | Gerçek piksel hesaplamalarını, yaprak filtrelemeyi ve sınır durumlarını doğrulayan birim testleri |
 
-## Görüntü İşleme Adımları
+## Görüntü İşleme Adımları (`image_processor.py`)
 
 1. **Ön İşleme:** `cv2.GaussianBlur` ile gürültü azaltılır, büyük görseller en-boy oranı korunarak en fazla `1000 px` kenara ölçeklenir.
 2. **Meyve Yüzeyini Ayırma (Segmentasyon):** Fotoğrafın kenar piksellerinin medyanından arka plan rengi otomatik hesaplanır; Lab renk uzaklığı ve Otsu eşiklemesiyle meyve ayrılır, baskın rengi yeşil olmayan meyvelerde bitişik yeşil yapraklar elenir ve en büyük kontur doldurularak `fruit_mask` oluşturulur.
@@ -33,15 +33,15 @@ Kusur Oranı (%) = (Kusurlu Piksel Sayısı / Meyve Yüzeyi Piksel Sayısı) x 1
 
 ```text
 fruit-defect-detection/
-├── app.py                         # FruitScan web arayüzü (Streamlit + OpenCV)
+├── app.py                         # FruitScan iki sayfalık web arayüzü (Ana Sayfa & Analiz)
 ├── fruit_defect_detection.ipynb   # Anaconda Jupyter Notebook sürümü (tüm kodlar hücre hücre içinde)
 ├── image_processor.py             # Klasik OpenCV + NumPy görüntü işleme motoru
 ├── start_app.bat                  # Windows için tek tıkla web uygulaması başlatıcı
-├── ui_assets/                     # Arayüz meyve kartı ve yan panel görselleri
+├── ui_assets/                     # Arayüz ana görseli ve 4 meyve seçim kartı görseli
 ├── .streamlit/
 │   └── config.toml                # Tema renk ayarları
 ├── tests/
-│   └── test_processor.py          # Birim testleri (17 test)
+│   └── test_processor.py          # Birim testleri (19 test)
 ├── requirements.txt
 ├── .gitignore
 └── README.md
@@ -67,3 +67,9 @@ streamlit run app.py
 ```powershell
 python -m pytest -v
 ```
+
+## Sınırlamalar
+
+- En tutarlı sonuç, düz arka planlı ve iyi aydınlatılmış tek meyve fotoğraflarıyla alınır.
+- Arka plan rengi kenar piksellerinden hesaplandığı için meyve fotoğraf kenarına değmemelidir.
+- Farklı ışık koşulları için **Gelişmiş Ayarlar** bölümünden parlaklık sapması, renk sapması, minimum alan ve çekirdek boyutu ayarlanabilir.
