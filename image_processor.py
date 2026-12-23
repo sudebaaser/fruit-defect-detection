@@ -13,7 +13,7 @@ MIN_BACKGROUND_DISTANCE = 40
 FRUIT_PRESETS = {
     "apple": {"v_drop": 75, "h_delta": 18},
     "tomato": {"v_drop": 75, "h_delta": 15},
-    "pear": {"v_drop": 65, "h_delta": 18},
+    "pear": {"v_drop": 44, "h_delta": 7},
     "banana": {"v_drop": 75, "h_delta": 14},
 }
 
@@ -90,9 +90,14 @@ def segment_fruit_surface(
     threshold = max(otsu_threshold, MIN_BACKGROUND_DISTANCE)
     raw_mask = np.where(distance_8bit > threshold, 255, 0).astype(np.uint8)
 
-    kernel = np.ones((morph_kernel_size, morph_kernel_size), dtype=np.uint8)
-    closed = cv2.morphologyEx(raw_mask, cv2.MORPH_CLOSE, kernel)
-    opened = cv2.morphologyEx(closed, cv2.MORPH_OPEN, kernel)
+    open_size = min(
+        21, max(morph_kernel_size * 2 + 1, int(min(height, width) * 0.08) | 1)
+    )
+    close_size = max(11, morph_kernel_size * 2 + 1)
+    close_kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (close_size, close_size))
+    open_kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (open_size, open_size))
+    closed = cv2.morphologyEx(raw_mask, cv2.MORPH_CLOSE, close_kernel)
+    opened = cv2.morphologyEx(closed, cv2.MORPH_OPEN, open_kernel)
 
     hsv = cv2.cvtColor(blurred, cv2.COLOR_BGR2HSV)
     fg_pixels = opened > 0
@@ -101,7 +106,8 @@ def segment_fruit_surface(
         if not (30.0 <= dominant_hue <= 88.0):
             green_leaf = cv2.inRange(hsv, np.array([30, 40, 20]), np.array([88, 255, 255]))
             opened = cv2.bitwise_and(opened, cv2.bitwise_not(green_leaf))
-            opened = cv2.morphologyEx(opened, cv2.MORPH_OPEN, kernel)
+            small_kernel = np.ones((morph_kernel_size, morph_kernel_size), dtype=np.uint8)
+            opened = cv2.morphologyEx(opened, cv2.MORPH_OPEN, small_kernel)
 
     contours, _ = cv2.findContours(opened, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
     fruit_mask = np.zeros(image_bgr.shape[:2], dtype=np.uint8)
@@ -129,7 +135,7 @@ def detect_surface_defects(
     if cv2.countNonZero(fruit_mask) == 0:
         return clean_mask, []
 
-    edge_kernel = np.ones((11, 11), dtype=np.uint8)
+    edge_kernel = np.ones((7, 7), dtype=np.uint8)
     search_mask = cv2.erode(fruit_mask, edge_kernel)
     if cv2.countNonZero(search_mask) == 0:
         search_mask = fruit_mask
@@ -140,23 +146,35 @@ def detect_surface_defects(
     saturation = hsv[:, :, 1].astype(np.int16)
     value = hsv[:, :, 2].astype(np.int16)
 
+    full_inside = fruit_mask > 0
     inside = search_mask > 0
-    dominant_hue = compute_dominant_hue(hue[inside])
-    median_value = int(np.median(value[inside]))
-    median_sat = int(np.median(saturation[inside]))
+    ref_value = int(np.percentile(value[full_inside], 90))
+    bright_ref = (
+        full_inside
+        & (value >= np.percentile(value[full_inside], 85))
+        & (saturation >= 40)
+    )
+    ref_mask = bright_ref if np.any(bright_ref) else full_inside
+    dominant_hue = compute_dominant_hue(hue[ref_mask])
+    ref_sat = int(np.percentile(saturation[inside], 75))
 
     hue_diff = np.abs(hue - dominant_hue)
     hue_diff = np.minimum(hue_diff, 180.0 - hue_diff)
 
-    dark_limit = min(median_value - v_drop, 105)
-    very_dark = value < dark_limit
-    darker_than_normal = value < (median_value - max(25, v_drop // 2))
-    discolored = ((hue_diff > h_delta) & (saturation >= 40)) | (
-        saturation < max(20, median_sat - 65)
+    very_dark = (value < min(ref_value - v_drop, 105)) & (
+        (saturation < 165) | (hue_diff > 10) | (value < 45)
     )
-    candidate = np.where((very_dark | (darker_than_normal & discolored)) & inside, 255, 0).astype(
-        np.uint8
+    dull_bruise = (value < min(ref_value - 10, 195)) & (
+        saturation < min(135, max(25, ref_sat - 65))
     )
+    off_hue = (
+        (value < ref_value - max(18, v_drop // 2))
+        & (hue_diff > h_delta)
+        & (saturation >= 40)
+    )
+    candidate = np.where(
+        (very_dark | dull_bruise | off_hue) & inside, 255, 0
+    ).astype(np.uint8)
 
     kernel = np.ones((morph_kernel_size, morph_kernel_size), dtype=np.uint8)
     opened = cv2.morphologyEx(candidate, cv2.MORPH_OPEN, kernel)
